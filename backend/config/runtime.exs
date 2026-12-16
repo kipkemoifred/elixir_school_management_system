@@ -49,9 +49,24 @@ if config_env() == :prod do
 
   maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
 
+  # Hosted Postgres (Neon, etc.) URLs carry libpq params like ?sslmode=require
+  # that Ecto doesn't understand: drop them and configure SSL explicitly.
+  %URI{host: db_host} = db_uri = URI.parse(database_url)
+  ssl? = System.get_env("DATABASE_SSL") in ~w(true 1) or (db_uri.query || "") =~ "sslmode=require"
+
+  ssl_opts =
+    if ssl?,
+      do: [
+        verify: :verify_peer,
+        cacerts: :public_key.cacerts_get(),
+        server_name_indication: String.to_charlist(db_host),
+        customize_hostname_check: [match_fun: :public_key.pkix_verify_hostname_match_fun(:https)]
+      ],
+      else: false
+
   config :school_ms, SchoolMs.Repo,
-    # ssl: true,
-    url: database_url,
+    url: URI.to_string(%{db_uri | query: nil}),
+    ssl: ssl_opts,
     pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10"),
     # For machines with several cores, consider starting multiple pools of `pool_size`
     # pool_count: 4,
@@ -69,7 +84,14 @@ if config_env() == :prod do
       You can generate one by calling: mix phx.gen.secret
       """
 
-  host = System.get_env("PHX_HOST") || "example.com"
+  # Render's generated secrets are 32 bytes; Phoenix wants at least 64.
+  secret_key_base =
+    if byte_size(secret_key_base) < 64,
+      do: :crypto.hash(:sha512, secret_key_base) |> Base.encode64(),
+      else: secret_key_base
+
+  host =
+    System.get_env("PHX_HOST") || System.get_env("RENDER_EXTERNAL_HOSTNAME") || "example.com"
 
   config :school_ms, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 

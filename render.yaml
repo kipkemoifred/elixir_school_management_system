@@ -1,0 +1,30 @@
+# Render Blueprint: New → Blueprint → pick this repository.
+# Free web service (sleeps when idle). The database is external (Neon).
+services:
+  - type: web
+    name: school-ms-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false # paste the Neon connection string
+      - key: OWNER_EMAIL
+        sync: false # your platform-owner login
+      - key: OWNER_PASSWORD
+        sync: false
+      - key: SECRET_KEY_BASE
+        generateValue: true
+      - key: POOL_SIZE
+        value: "5"
+      # Demo deployment only: loads Sunrise Academy and allows simulated
+      # M-Pesa payments. Remove both before any real school uses it.
+      - key: DEMO_SEED
+        value: "true"
+      - key: MPESA_SIMULATOR
+        value: "true"

@@ -6,7 +6,7 @@
     "dev": "max dev",
     "build": "max build",
     "setup": "max setup",
-    "postinstall": "npm run codegen && max setup",
+    "postinstall": "max setup",
     "codegen": "graphql-codegen --config codegen.ts",
     "codegen:watch": "graphql-codegen --config codegen.ts --watch",
     "typecheck": "tsc --noEmit"

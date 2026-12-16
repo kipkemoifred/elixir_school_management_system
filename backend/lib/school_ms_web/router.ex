@@ -18,6 +18,12 @@ defmodule SchoolMsWeb.Router do
     forward "/graphql", Absinthe.Plug, schema: SchoolMsWeb.Schema
   end
 
+  scope "/api", SchoolMsWeb do
+    pipe_through :api
+
+    get "/health", HealthController, :show
+  end
+
   scope "/api/payments/c2b/:token", SchoolMsWeb do
     pipe_through :api
 

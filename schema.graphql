@@ -1,0 +1,765 @@
+schema {
+  mutation: RootMutationType
+  query: RootQueryType
+}
+
+type RootQueryType {
+  "Liveness check used by the frontend, load balancers and CI"
+  health: Health!
+
+  me: Me
+
+  staff: [Membership!]!
+
+  schools: [School!]!
+
+  mySchool: School!
+
+  academicYears: [AcademicYear!]!
+
+  terms: [Term!]!
+
+  currentTerm: Term
+
+  gradeLevels: [GradeLevel!]!
+
+  subjects: [Subject!]!
+
+  "Streams of the given year, or the current year when omitted"
+  streams(academicYearId: ID): [Stream!]!
+
+  teachingAssignments(mine: Boolean): [TeachingAssignment!]!
+
+  students(search: String, streamId: ID, status: String, page: Int, pageSize: Int): StudentPage!
+
+  student(id: ID!): Student!
+
+  feeItems: [FeeItem!]!
+
+  feeStructure(termId: ID!): [FeeLine!]!
+
+  invoices(studentId: ID!): [Invoice!]!
+
+  statement(studentId: ID!): [LedgerEntry!]!
+
+  payments(search: String, method: String, page: Int, pageSize: Int): PaymentPage!
+
+  arrears(streamId: ID, minBalanceCents: Cents): [ArrearsRow!]!
+
+  "Money received on a day (Kenya time), by method. Defaults to today."
+  collections(date: Date): [Collection!]!
+
+  mpesaTransactions(status: String): [MpesaTransaction!]!
+
+  smsMessages(kind: String, page: Int, pageSize: Int): SmsPage!
+
+  gradingBands: [GradingBand!]!
+
+  exams: [Exam!]!
+
+  exam(id: ID!): Exam!
+
+  marksSheet(examId: ID!, streamId: ID!, subjectId: ID!): MarksSheet!
+
+  "Live (unsaved) results for a stream, ranked"
+  streamResults(examId: ID!, streamId: ID!): [ResultRow!]!
+
+  reportCards(examId: ID!, streamId: ID): [ReportCard!]!
+
+  reportCard(id: ID!): ReportCard!
+
+  "Every report card the student has had, oldest first"
+  studentHistory(studentId: ID!): [ReportCard!]!
+
+  myChildren: [Student!]!
+
+  childOverview(studentId: ID!): ChildOverview!
+
+  portalReportCard(id: ID!): ReportCard!
+}
+
+type RootMutationType {
+  login(email: String!, password: String!): AuthPayload!
+
+  refreshToken(refreshToken: String!): AuthPayload!
+
+  logout(refreshToken: String!): Boolean!
+
+  switchSchool(membershipId: ID!): AuthPayload!
+
+  "Parent login step 1: texts a 6-digit code if the phone belongs to a guardian"
+  requestOtp(phone: String!): Boolean!
+
+  verifyOtp(phone: String!, code: String!): AuthPayload!
+
+  createStaff(input: StaffInput!): Membership!
+
+  deactivateStaff(id: ID!): Membership!
+
+  createSchool(input: CreateSchoolInput!): School!
+
+  updateSchoolSettings(input: SchoolSettingsInput!): School!
+
+  createAcademicYear(input: AcademicYearInput!): AcademicYear!
+
+  setCurrentYear(id: ID!): AcademicYear!
+
+  createTerm(input: TermInput!): Term!
+
+  createGradeLevel(input: GradeLevelInput!): GradeLevel!
+
+  createSubject(input: SubjectInput!): Subject!
+
+  setGradeLevelSubjects(gradeLevelId: ID!, subjectIds: [ID!]!): GradeLevel!
+
+  createStream(input: StreamInput!): Stream!
+
+  setClassTeacher(streamId: ID!, userId: ID): Stream!
+
+  assignTeacher(input: AssignTeacherInput!): TeachingAssignment!
+
+  admitStudent(input: AdmitStudentInput!): Student!
+
+  updateStudent(id: ID!, input: UpdateStudentInput!): Student!
+
+  changeStream(studentId: ID!, streamId: ID!): Student!
+
+  linkGuardian(studentId: ID!, input: GuardianInput!): Student!
+
+  unlinkGuardian(studentId: ID!, guardianId: ID!): Student!
+
+  "Validates a CSV of students. With dryRun false and no errors, imports all rows."
+  importStudents(csv: String!, dryRun: Boolean = true): ImportResult!
+
+  createFeeItem(name: String!): FeeItem!
+
+  setFeeLine(input: FeeLineInput!): [FeeLine!]!
+
+  "Invoices every enrolled student for the term. Safe to re-run."
+  generateInvoices(termId: ID!): InvoiceRun!
+
+  recordPayment(input: PaymentInput!): Payment!
+
+  addAdjustment(input: AdjustmentInput!): Boolean!
+
+  "SMS every guardian in the arrears list. Returns how many were queued."
+  sendFeeReminders(streamId: ID, minBalanceCents: Cents): Int!
+
+  resolveMpesaTransaction(id: ID!, studentId: ID!): Payment!
+
+  "Dev/pilot only: fakes a Paybill payment through the real callback code"
+  simulateMpesaPayment(input: SimulatePaymentInput!): SimulatedPayment!
+
+  replaceGradingBands(bands: [GradingBandInput!]!): [GradingBand!]!
+
+  createExam(input: ExamInput!): Exam!
+
+  enterMarks(input: EnterMarksInput!): MarksSheet!
+
+  "Creates/refreshes report cards for all streams. Returns how many."
+  generateReportCards(examId: ID!): Int!
+
+  "Locks marks, makes results visible to parents and texts them"
+  publishExam(examId: ID!): Exam!
+
+  updateRemarks(id: ID!, input: RemarksInput!): ReportCard!
+}
+
+type GradingBand {
+  id: ID!
+  minScore: Int!
+  grade: String!
+  points: Int!
+  remark: String
+}
+
+input GradingBandInput {
+  minScore: Int!
+  grade: String!
+  points: Int!
+  remark: String
+}
+
+type Exam {
+  id: ID!
+
+  name: String!
+
+  "draft or published"
+  status: String!
+
+  publishedAt: DateTime
+
+  term: Term!
+}
+
+input ExamInput {
+  termId: ID!
+  name: String!
+}
+
+type MarksRow {
+  student: Student!
+  score: Int
+}
+
+type MarksSheet {
+  locked: Boolean!
+  subjectId: ID!
+  stream: Stream!
+  rows: [MarksRow!]!
+}
+
+input ScoreInput {
+  studentId: ID!
+
+  "0–100, or null to clear"
+  score: Int
+}
+
+input EnterMarksInput {
+  examId: ID!
+  streamId: ID!
+  subjectId: ID!
+  scores: [ScoreInput!]!
+}
+
+type SubjectResult {
+  subjectId: ID!
+  code: String!
+  name: String!
+  score: Int
+  grade: String
+  points: Int
+}
+
+type ResultRow {
+  student: Student!
+  subjects: [SubjectResult!]!
+  total: Int!
+  mean: Float!
+  meanGrade: String!
+  position: Int!
+  outOf: Int!
+}
+
+type ReportCard {
+  id: ID!
+  total: Int!
+  mean: Float!
+  meanGrade: String!
+  position: Int!
+  outOf: Int!
+  subjects: [SubjectResult!]!
+  classTeacherRemark: String
+  headTeacherRemark: String
+  student: Student!
+  stream: Stream!
+  exam: Exam!
+  schoolName: String!
+}
+
+input RemarksInput {
+  classTeacherRemark: String
+  headTeacherRemark: String
+}
+
+type ChildOverview {
+  student: Student!
+
+  balanceCents: Cents!
+
+  statement: [LedgerEntry!]!
+
+  "True when the school withholds results because of the fee balance"
+  resultsWithheld: Boolean!
+
+  reportCards: [ReportCard!]!
+
+  school: School!
+}
+
+type FeeItem {
+  id: ID!
+  name: String!
+}
+
+type FeeLine {
+  id: ID!
+  amountCents: Cents!
+  gradeLevel: GradeLevel!
+  feeItem: FeeItem!
+}
+
+input FeeLineInput {
+  termId: ID!
+
+  gradeLevelId: ID!
+
+  feeItemId: ID!
+
+  "0 removes the line"
+  amountCents: Cents!
+}
+
+type InvoiceLine {
+  id: ID!
+  description: String!
+  amountCents: Cents!
+}
+
+type Invoice {
+  id: ID!
+  number: String!
+  totalCents: Cents!
+  issuedOn: Date!
+  term: Term!
+  lines: [InvoiceLine!]!
+}
+
+type InvoiceRun {
+  created: Int!
+  skipped: Int!
+  totalCents: Cents!
+}
+
+type Payment {
+  id: ID!
+  amountCents: Cents!
+  method: String!
+  source: String!
+  reference: String!
+  paidAt: DateTime!
+  payerName: String
+  payerPhone: String
+  student: Student!
+  recordedBy: User
+}
+
+type PaymentPage {
+  entries: [Payment!]!
+  total: Int!
+}
+
+input PaymentInput {
+  studentId: ID!
+
+  amountCents: Cents!
+
+  "mpesa, bank, cash or cheque"
+  method: String!
+
+  "Bank slip / cheque / M-Pesa code. Generated for cash if empty."
+  reference: String
+
+  paidAt: DateTime
+
+  payerName: String
+
+  payerPhone: String
+}
+
+input AdjustmentInput {
+  studentId: ID!
+
+  "Negative for a discount/waiver/bursary, positive for an extra charge"
+  amountCents: Cents!
+
+  description: String!
+}
+
+type LedgerEntry {
+  id: ID!
+
+  "opening_balance, invoice, payment or adjustment"
+  kind: String!
+
+  amountCents: Cents!
+
+  description: String!
+
+  occurredAt: DateTime!
+
+  "Running balance after this entry"
+  balanceCents: Cents!
+}
+
+type ArrearsRow {
+  student: Student!
+  stream: Stream
+  balanceCents: Cents!
+  contact: Guardian
+}
+
+type Collection {
+  method: String!
+  totalCents: Cents!
+  count: Int!
+}
+
+type MpesaTransaction {
+  id: ID!
+
+  transId: String!
+
+  "The account number the payer typed"
+  billRef: String
+
+  amountCents: Cents!
+
+  msisdn: String
+
+  payerName: String
+
+  transTime: DateTime
+
+  "matched, unmatched or resolved"
+  status: String!
+
+  insertedAt: DateTime!
+}
+
+input SimulatePaymentInput {
+  "Account number as the parent would type it (admission no.)"
+  account: String!
+
+  amountCents: Cents!
+
+  phone: String
+
+  payerName: String
+}
+
+type SimulatedPayment {
+  transId: String!
+  status: String!
+}
+
+type SmsMessage {
+  id: ID!
+  to: String!
+  body: String!
+  kind: String!
+  status: String!
+  providerId: String
+  error: String
+  sentAt: DateTime
+  insertedAt: DateTime!
+}
+
+type SmsPage {
+  entries: [SmsMessage!]!
+  total: Int!
+}
+
+type Student {
+  id: ID!
+
+  "Also the M-Pesa Paybill account number"
+  admissionNo: String!
+
+  firstName: String!
+
+  lastName: String!
+
+  fullName: String!
+
+  gender: String
+
+  dateOfBirth: Date
+
+  upi: String
+
+  status: String!
+
+  admittedOn: Date
+
+  currentStream: Stream
+
+  guardians: [GuardianLink!]!
+
+  enrolments: [Enrolment!]!
+
+  "Positive = owes the school; negative = credit. Null if you may not see fees."
+  balanceCents: Cents
+}
+
+type Guardian {
+  id: ID!
+  name: String!
+  phone: String!
+  email: String
+}
+
+type GuardianLink {
+  id: ID!
+  relationship: String!
+  primary: Boolean!
+  guardian: Guardian!
+}
+
+type Enrolment {
+  id: ID!
+  stream: Stream!
+  academicYear: AcademicYear!
+}
+
+type StudentPage {
+  entries: [Student!]!
+  total: Int!
+}
+
+type ImportError {
+  line: Int!
+  messages: [String!]!
+}
+
+type ImportResult {
+  rows: Int!
+  valid: Int!
+  created: Int!
+  errors: [ImportError!]!
+}
+
+input GuardianInput {
+  name: String!
+  phone: String!
+  email: String
+  relationship: String
+}
+
+input AdmitStudentInput {
+  admissionNo: String!
+  firstName: String!
+  lastName: String!
+  gender: String
+  dateOfBirth: Date
+  upi: String
+  admittedOn: Date
+  streamId: ID!
+  guardian: GuardianInput
+}
+
+input UpdateStudentInput {
+  admissionNo: String
+  firstName: String
+  lastName: String
+  gender: String
+  dateOfBirth: Date
+  upi: String
+  status: String
+}
+
+type School {
+  id: ID!
+
+  name: String!
+
+  code: String!
+
+  county: String
+
+  phone: String
+
+  email: String
+
+  paybill: String
+
+  smsSenderId: String
+
+  "Withhold results from the parent portal when the balance is above this. Null = never."
+  withholdResultsOverCents: Cents
+
+  "Base for Daraja Register URL (admins only): append /confirmation and /validation"
+  c2bCallbackBaseUrl: String
+}
+
+input AdminInput {
+  name: String!
+  email: String!
+  password: String!
+}
+
+input CreateSchoolInput {
+  name: String!
+  code: String!
+  county: String
+  phone: String
+  paybill: String
+  admin: AdminInput!
+}
+
+input SchoolSettingsInput {
+  name: String
+  county: String
+  phone: String
+  email: String
+  paybill: String
+  smsSenderId: String
+  withholdResultsOverCents: Cents
+}
+
+type AcademicYear {
+  id: ID!
+  name: String!
+  startsOn: Date!
+  endsOn: Date!
+  current: Boolean!
+  terms: [Term!]!
+}
+
+type Term {
+  id: ID!
+  number: Int!
+  startsOn: Date!
+  endsOn: Date!
+  label: String!
+  academicYear: AcademicYear!
+}
+
+input AcademicYearInput {
+  name: String!
+  startsOn: Date!
+  endsOn: Date!
+  current: Boolean
+}
+
+input TermInput {
+  academicYearId: ID!
+  number: Int!
+  startsOn: Date!
+  endsOn: Date!
+}
+
+type GradeLevel {
+  id: ID!
+
+  name: String!
+
+  "cbc or 844"
+  curriculum: String!
+
+  rank: Int!
+
+  subjects: [Subject!]!
+}
+
+input GradeLevelInput {
+  name: String!
+  curriculum: String!
+  rank: Int!
+}
+
+type Subject {
+  id: ID!
+  code: String!
+  name: String!
+}
+
+input SubjectInput {
+  code: String!
+  name: String!
+}
+
+type Stream {
+  id: ID!
+  name: String!
+  gradeLevel: GradeLevel!
+  academicYear: AcademicYear!
+  classTeacher: User
+}
+
+input StreamInput {
+  name: String!
+  gradeLevelId: ID!
+  academicYearId: ID!
+  classTeacherId: ID
+}
+
+type TeachingAssignment {
+  id: ID!
+  user: User!
+  stream: Stream!
+  subject: Subject!
+}
+
+input AssignTeacherInput {
+  streamId: ID!
+  subjectId: ID!
+  userId: ID!
+}
+
+type User {
+  id: ID!
+  name: String!
+  email: String
+  phone: String
+  superAdmin: Boolean!
+}
+
+type Membership {
+  id: ID!
+  role: String!
+  active: Boolean!
+  school: School!
+  user: User!
+}
+
+type Me {
+  user: User!
+
+  "Role in the current school; null for a super admin with no school selected"
+  role: String
+
+  school: School
+
+  permissions: [String!]!
+
+  memberships: [Membership!]!
+}
+
+type AuthPayload {
+  accessToken: String!
+  refreshToken: String!
+  expiresIn: Int!
+}
+
+input StaffInput {
+  name: String!
+  email: String!
+  phone: String
+  password: String!
+  role: String!
+}
+
+enum HealthStatus {
+  OK
+}
+
+type Health {
+  status: HealthStatus!
+
+  version: String!
+
+  "True when PostgreSQL answers a query"
+  database: Boolean!
+
+  serverTime: DateTime!
+}
+
+"Money in cents (KES × 100). An integer that may exceed 32 bits."
+scalar Cents
+
+"""
+The `DateTime` scalar type represents a date and time in the UTC
+timezone. The DateTime appears in a JSON response as an ISO8601 formatted
+string, including UTC timezone ("Z"). The parsed date and time string will
+be converted to UTC if there is an offset.
+"""
+scalar DateTime
+
+"""
+The `Date` scalar type represents a date. The Date appears in a JSON
+response as an ISO8601 formatted string, without a time component.
+"""
+scalar Date

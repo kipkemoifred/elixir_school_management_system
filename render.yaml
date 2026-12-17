@@ -7,8 +7,9 @@ services:
     plan: free
     region: frankfurt
     rootDir: backend
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
+    # Both paths are relative to the repository root, not rootDir.
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:

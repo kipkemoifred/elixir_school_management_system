@@ -6,10 +6,13 @@ services:
     runtime: docker
     plan: free
     region: frankfurt
-    rootDir: backend
-    # Both paths are relative to the repository root, not rootDir.
+    # No rootDir: it changes how Render resolves the Docker paths below.
+    # Both are relative to the repository root.
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
+    buildFilter:
+      paths:
+        - backend/**
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:

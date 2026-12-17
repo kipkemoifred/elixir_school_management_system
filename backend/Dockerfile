@@ -62,7 +62,8 @@ RUN mix compile
 # Changes to config/runtime.exs don't require recompiling the code
 COPY config/runtime.exs config/
 
-COPY rel rel
+# rel/overlays only holds convenience scripts; the CMD below calls the release
+# directly, so the build doesn't depend on them reaching the build context.
 RUN mix release
 
 # start a new build stage so that the final image will only contain
@@ -99,4 +100,5 @@ USER nobody
 
 # Migrations (and the optional owner/demo bootstrap) run on every start, so
 # hosts without a pre-deploy hook (e.g. Render free) still get them.
-CMD ["/bin/sh", "-c", "/app/bin/migrate && exec /app/bin/server"]
+ENV PHX_SERVER=true
+CMD ["/bin/sh", "-c", "/app/bin/school_ms eval SchoolMs.Release.migrate && exec /app/bin/school_ms start"]

@@ -1,3 +1,4 @@
+# Build context is the repository root (Render builds from there); the app is in backend/.
 # This file is based on these images:
 #
 #   - https://hub.docker.com/r/hexpm/elixir/tags - for the builder image
@@ -42,28 +43,26 @@ RUN mix local.hex --force \
 ENV MIX_ENV="prod"
 
 # install mix dependencies
-COPY mix.exs mix.lock ./
+COPY backend/mix.exs backend/mix.lock ./
 RUN mix deps.get --only $MIX_ENV
 RUN mkdir config
 
 # copy compile-time config files before we compile dependencies
 # to ensure any relevant config change will trigger the dependencies
 # to be re-compiled.
-COPY config/config.exs config/${MIX_ENV}.exs config/
+COPY backend/config/config.exs backend/config/${MIX_ENV}.exs config/
 RUN mix deps.compile
 
-COPY priv priv
+COPY backend/priv priv
 
-COPY lib lib
+COPY backend/lib lib
 
 # Compile the release
 RUN mix compile
 
 # Changes to config/runtime.exs don't require recompiling the code
-COPY config/runtime.exs config/
+COPY backend/config/runtime.exs config/
 
-# rel/overlays only holds convenience scripts; the CMD below calls the release
-# directly, so the build doesn't depend on them reaching the build context.
 RUN mix release
 
 # start a new build stage so that the final image will only contain
